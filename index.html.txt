@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pallet Records Form — Live Warehouse Inventory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+  <!-- Top Navbar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm">PR</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-slate-900 text-base sm:text-lg leading-tight">Pallet Records Form</h1>
+            <span id="syncBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span> Connecting...
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 hidden sm:block">Append-only real-time inventory & lorry log</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="copyShareLink()" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+          Share Link
+        </button>
+        <button onclick="exportCSV()" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+          Export CSV
+        </button>
+        <button id="adminToggleBtn" onclick="openAdminModal()" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-slate-900 hover:bg-slate-800 text-white transition">
+          Admin Unlock
+        </button>
+      </div>
+    </div>
+
+    <!-- Admin Banner -->
+    <div id="adminBar" class="hidden bg-rose-600 text-white px-4 py-2 text-xs sm:text-sm">
+      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <span class="font-medium">Admin Mode Unlocked — Deletion & PIN changes enabled</span>
+        <div class="flex items-center gap-2">
+          <button onclick="seedOpeningStock(true)" class="px-2.5 py-1 rounded bg-white/20 hover:bg-white/30 text-xs font-medium">Restore Opening Stock</button>
+          <button onclick="changeAdminPin()" class="px-2.5 py-1 rounded bg-white/20 hover:bg-white/30 text-xs font-medium">Change PIN</button>
+          <button onclick="lockAdmin()" class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-xs font-medium">Lock</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+    <!-- Live Pallet Balance -->
+    <section>
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500">Live Pallet Balance</h2>
+        <span class="text-xs text-slate-500">Total Net Stock: <strong id="totalNetBalance" class="mono text-slate-900">0</strong></span>
+      </div>
+      <div id="balanceCards" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+    </section>
+
+    <!-- New Pallet Entry Form -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-6">
+      <div class="mb-4">
+        <h2 class="text-lg font-bold text-slate-900">New Pallet Entry</h2>
+        <p class="text-xs sm:text-sm text-slate-500">Record one or more pallet types for the same movement. Entries sync live across all devices.</p>
+      </div>
+
+      <form id="entryForm" class="space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-700 mb-1.5">Date *</label>
+            <input type="date" id="entryDate" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-700 mb-1.5">Action *</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="btnIn" onclick="setAction('IN')" class="py-2 px-3 rounded-lg text-sm font-semibold border transition bg-emerald-600 text-white border-emerald-600">
+                IN (Stock In)
+              </button>
+              <button type="button" id="btnOut" onclick="setAction('OUT')" class="py-2 px-3 rounded-lg text-sm font-semibold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+                OUT (Stock Out)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-700 mb-2">Which pallet types are in this movement? *</label>
+          <div id="palletSelectorGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-700 mb-1.5">Remark / Lorry No. *</label>
+            <input type="text" id="entryRemark" required placeholder="e.g. WXY 1234 / Delivery to Mentakab" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-700 mb-1.5">Recorded By (Optional)</label>
+            <input type="text" id="entryRecorder" placeholder="Staff name" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+        </div>
+
+        <div class="pt-1 flex items-center justify-end">
+          <button type="submit" id="submitBtn" class="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition">
+            Submit Entry
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Transaction History -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Transaction History <span id="recordCount" class="ml-1.5 text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 mono">0</span></h2>
+          <p class="text-xs text-slate-500">Shared real-time ledger across all team devices</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="filterType" onchange="renderTable()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm bg-white">
+            <option value="ALL">All Pallet Types</option>
+            <option value="Loscam pallet">Loscam pallet</option>
+            <option value="Chep pallet">Chep pallet</option>
+            <option value="Green pallet">Green pallet</option>
+            <option value="Kayu pallet">Kayu pallet</option>
+            <option value="Plastic pallet">Plastic pallet</option>
+          </select>
+
+          <select id="filterAction" onchange="renderTable()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm bg-white">
+            <option value="ALL">IN & OUT</option>
+            <option value="IN">IN Only</option>
+            <option value="OUT">OUT Only</option>
+          </select>
+
+          <input type="text" id="searchInput" oninput="renderTable()" placeholder="Search lorry / remark..." class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs sm:text-sm w-44 sm:w-52" />
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <th class="py-3 px-4">Date</th>
+              <th class="py-3 px-4">Pallet Type</th>
+              <th class="py-3 px-4">Action</th>
+              <th class="py-3 px-4 text-right">Qty</th>
+              <th class="py-3 px-4">Remark / Lorry No.</th>
+              <th class="py-3 px-4">Recorded By</th>
+              <th class="py-3 px-4 text-right">Status / Admin</th>
+            </tr>
+          </thead>
+          <tbody id="recordsBody" class="divide-y divide-slate-100 text-sm">
+            <tr><td colspan="7" class="py-8 text-center text-slate-400">Connecting to cloud database...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Admin PIN Modal -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-sm w-full p-6 shadow-xl space-y-4">
+      <h3 class="text-lg font-bold text-slate-900">Admin Unlock</h3>
+      <p class="text-xs text-slate-500">Enter your 4-digit admin PIN to enable record deletion (default: 1234).</p>
+      <input type="password" id="pinInput" maxlength="4" inputmode="numeric" placeholder="••••" class="w-full text-center tracking-[0.5em] text-xl font-bold mono rounded-lg border border-slate-300 py-2.5 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+      <div class="flex justify-end gap-2">
+        <button onclick="closeAdminModal()" class="px-4 py-2 text-sm rounded-lg border border-slate-300 hover:bg-slate-50">Cancel</button>
+        <button onclick="verifyAdminPin()" class="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, collection, doc, setDoc, addDoc, deleteDoc,
+      onSnapshot, query, orderBy, getDoc
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // TODO: 替换为你自己的 Firebase 配置
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const recordsCol = collection(db, "pallet_records");
+    const settingsDoc = doc(db, "pallet_meta", "settings");
+
+    const PALLET_TYPES = [
+      "Loscam pallet",
+      "Chep pallet",
+      "Green pallet",
+      "Kayu pallet",
+      "Plastic pallet"
+    ];
+
+    const OPENING_STOCK = [
+      { id: "opening_loscam", palletType: "Loscam pallet", qty: 134 },
+      { id: "opening_chep", palletType: "Chep pallet", qty: 121 },
+      { id: "opening_green", palletType: "Green pallet", qty: 1 },
+      { id: "opening_kayu", palletType: "Kayu pallet", qty: 35 },
+      { id: "opening_plastic", palletType: "Plastic pallet", qty: 11 }
+    ];
+
+    let allRecords = [];
+    let currentAction = "IN";
+    let isAdmin = false;
+    let adminPin = "1234";
+
+    // 初始化表单日期
+    document.getElementById("entryDate").value = new Date().toISOString().split("T")[0];
+
+    // 渲染托盘勾选卡片
+    const selectorGrid = document.getElementById("palletSelectorGrid");
+    PALLET_TYPES.forEach((type, idx) => {
+      const div = document.createElement("div");
+      div.className = "border border-slate-200 rounded-lg p-3 flex items-center justify-between gap-2 bg-slate-50/50";
+      div.innerHTML = `
+        <label class="flex items-center gap-2 cursor-pointer select-none text-sm font-medium text-slate-800">
+          <input type="checkbox" id="chk_${idx}" data-type="${type}" onchange="toggleQtyInput(${idx})" class="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <span>${type}</span>
+        </label>
+        <input type="number" id="qty_${idx}" min="1" placeholder="Qty" disabled class="w-20 rounded border border-slate-300 px-2 py-1 text-sm text-right mono bg-white disabled:bg-slate-100 disabled:text-slate-400">
+      `;
+      selectorGrid.appendChild(div);
+    });
+
+    window.toggleQtyInput = (idx) => {
+      const chk = document.getElementById(`chk_${idx}`);
+      const qty = document.getElementById(`qty_${idx}`);
+      qty.disabled = !chk.checked;
+      if (chk.checked) {
+        if (!qty.value) qty.value = 1;
+        qty.focus();
+      } else {
+        qty.value = "";
+      }
+    };
+
+    window.setAction = (act) => {
+      currentAction = act;
+      const btnIn = document.getElementById("btnIn");
+      const btnOut = document.getElementById("btnOut");
+      if (act === "IN") {
+        btnIn.className = "py-2 px-3 rounded-lg text-sm font-semibold border transition bg-emerald-600 text-white border-emerald-600";
+        btnOut.className = "py-2 px-3 rounded-lg text-sm font-semibold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50";
+      } else {
+        btnOut.className = "py-2 px-3 rounded-lg text-sm font-semibold border transition bg-rose-600 text-white border-rose-600";
+        btnIn.className = "py-2 px-3 rounded-lg text-sm font-semibold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50";
+      }
+    };
+
+    // 写入初始库存（幂等，不重复）
+    window.seedOpeningStock = async (force = false) => {
+      const today = new Date().toISOString().split("T")[0];
+      for (const item of OPENING_STOCK) {
+        const ref = doc(db, "pallet_records", item.id);
+        const snap = await getDoc(ref);
+        if (!snap.exists() || force) {
+          await setDoc(ref, {
+            date: today,
+            palletType: item.palletType,
+            action: "IN",
+            qty: item.qty,
+            remark: "Opening Stock (Initial Balance)",
+            recordedBy: "Admin",
+            createdAt: 0
+          });
+        }
+      }
+      if (force) alert("Opening stock restored!");
+    };
+
+    // 监听管理员 PIN 设置
+    onSnapshot(settingsDoc, async (snap) => {
+      if (snap.exists() && snap.data().pin) {
+        adminPin = snap.data().pin;
+      } else {
+        await setDoc(settingsDoc, { pin: "1234" }, { merge: true });
+      }
+    });
+
+    // 实时监听全量托盘记录
+    const q = query(recordsCol, orderBy("createdAt", "desc"));
+    onSnapshot(q, async (snapshot) => {
+      const badge = document.getElementById("syncBadge");
+      badge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
+      badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live Synced`;
+
+      if (snapshot.empty) {
+        await seedOpeningStock(false);
+        return;
+      }
+
+      allRecords = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderBalances();
+      renderTable();
+    }, (err) => {
+      console.error(err);
+      const badge = document.getElementById("syncBadge");
+      badge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200";
+      badge.innerHTML = `Config Required`;
+    });
+
+    function renderBalances() {
+      const balances = {};
+      PALLET_TYPES.forEach(t => balances[t] = { in: 0, out: 0, net: 0 });
+
+      allRecords.forEach(r => {
+        if (!balances[r.palletType]) balances[r.palletType] = { in: 0, out: 0, net: 0 };
+        const q = Number(r.qty) || 0;
+        if (r.action === "IN") {
+          balances[r.palletType].in += q;
+          balances[r.palletType].net += q;
+        } else {
+          balances[r.palletType].out += q;
+          balances[r.palletType].net -= q;
+        }
+      });
+
+      let totalNet = 0;
+      const container = document.getElementById("balanceCards");
+      container.innerHTML = "";
+
+      PALLET_TYPES.forEach(type => {
+        const b = balances[type];
+        totalNet += b.net;
+        const card = document.createElement("div");
+        card.className = "bg-white rounded-xl border border-slate-200 p-4 shadow-sm";
+        card.innerHTML = `
+          <div class="text-xs font-semibold text-slate-500 truncate">${type}</div>
+          <div class="text-2xl font-bold mono mt-1 ${b.net < 0 ? 'text-rose-600' : 'text-slate-900'}">${b.net}</div>
+          <div class="mt-2 pt-2 border-t border-slate-100 flex justify-between text-[11px] mono text-slate-500">
+            <span class="text-emerald-600">IN: ${b.in}</span>
+            <span class="text-rose-600">OUT: ${b.out}</span>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      document.getElementById("totalNetBalance").textContent = totalNet;
+    }
+
+    window.renderTable = () => {
+      const typeFilter = document.getElementById("filterType").value;
+      const actionFilter = document.getElementById("filterAction").value;
+      const keyword = document.getElementById("searchInput").value.trim().toLowerCase();
+
+      const filtered = allRecords.filter(r => {
+        if (typeFilter !== "ALL" && r.palletType !== typeFilter) return false;
+        if (actionFilter !== "ALL" && r.action !== actionFilter) return false;
+        if (keyword) {
+          const hay = `${r.remark || ""} ${r.recordedBy || ""} ${r.palletType || ""}`.toLowerCase();
+          if (!hay.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById("recordCount").textContent = filtered.length;
+      const tbody = document.getElementById("recordsBody");
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No matching pallet records found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="py-3 px-4 mono text-xs text-slate-600 whitespace-nowrap">${r.date || "-"}</td>
+          <td class="py-3 px-4 font-medium text-slate-900 whitespace-nowrap">${r.palletType}</td>
+          <td class="py-3 px-4 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded text-xs font-bold mono ${r.action === 'IN' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+              ${r.action}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-right font-bold mono text-slate-900">${r.qty}</td>
+          <td class="py-3 px-4 text-slate-700">${r.remark || "-"}</td>
+          <td class="py-3 px-4 text-slate-500 text-xs">${r.recordedBy || "-"}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap">
+            ${isAdmin
+              ? `<button onclick="deleteRecord('${r.id}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Delete</button>`
+              : `<span class="text-xs text-slate-400">Locked</span>`
+            }
+          </td>
+        </tr>
+      `).join("");
+    };
+
+    // 提交新记录
+    document.getElementById("entryForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const date = document.getElementById("entryDate").value;
+      const remark = document.getElementById("entryRemark").value.trim();
+      const recordedBy = document.getElementById("entryRecorder").value.trim();
+
+      const selectedItems = [];
+      PALLET_TYPES.forEach((type, idx) => {
+        const chk = document.getElementById(`chk_${idx}`);
+        const qty = parseInt(document.getElementById(`qty_${idx}`).value, 10);
+        if (chk.checked && qty > 0) {
+          selectedItems.push({ palletType: type, qty });
+        }
+      });
+
+      if (selectedItems.length === 0) {
+        alert("Please select at least one pallet type and enter a valid quantity.");
+        return;
+      }
+
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+
+      try {
+        const now = Date.now();
+        for (let i = 0; i < selectedItems.length; i++) {
+          await addDoc(recordsCol, {
+            date,
+            palletType: selectedItems[i].palletType,
+            action: currentAction,
+            qty: selectedItems[i].qty,
+            remark,
+            recordedBy,
+            createdAt: now + i
+          });
+        }
+
+        // 重置表单勾选与备注
+        PALLET_TYPES.forEach((_, idx) => {
+          document.getElementById(`chk_${idx}`).checked = false;
+          const qInput = document.getElementById(`qty_${idx}`);
+          qInput.value = "";
+          qInput.disabled = true;
+        });
+        document.getElementById("entryRemark").value = "";
+      } catch (err) {
+        alert("Error saving record: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Submit Entry";
+      }
+    });
+
+    window.deleteRecord = async (id) => {
+      if (!isAdmin) return;
+      if (!confirm("Permanently delete this record? Balance will update immediately.")) return;
+      await deleteDoc(doc(db, "pallet_records", id));
+    };
+
+    // Admin 弹窗控制
+    window.openAdminModal = () => {
+      if (isAdmin) return;
+      document.getElementById("pinInput").value = "";
+      document.getElementById("adminModal").classList.remove("hidden");
+      document.getElementById("pinInput").focus();
+    };
+
+    window.closeAdminModal = () => {
+      document.getElementById("adminModal").classList.add("hidden");
+    };
+
+    window.verifyAdminPin = () => {
+      const val = document.getElementById("pinInput").value;
+      if (val === adminPin) {
+        isAdmin = true;
+        closeAdminModal();
+        document.getElementById("adminBar").classList.remove("hidden");
+        document.getElementById("adminToggleBtn").classList.add("hidden");
+        renderTable();
+      } else {
+        alert("Incorrect PIN.");
+      }
+    };
+
+    window.lockAdmin = () => {
+      isAdmin = false;
+      document.getElementById("adminBar").classList.add("hidden");
+      document.getElementById("adminToggleBtn").classList.remove("hidden");
+      renderTable();
+    };
+
+    window.changeAdminPin = async () => {
+      const newPin = prompt("Enter a new 4-digit admin PIN:");
+      if (newPin && /^\d{4}$/.test(newPin)) {
+        await setDoc(settingsDoc, { pin: newPin }, { merge: true });
+        alert("Admin PIN updated!");
+      } else if (newPin !== null) {
+        alert("PIN must be exactly 4 digits.");
+      }
+    };
+
+    window.copyShareLink = () => {
+      navigator.clipboard.writeText(window.location.origin + window.location.pathname);
+      alert("Clean website link copied! Anyone opening this link will see live synced records.");
+    };
+
+    window.exportCSV = () => {
+      const headers = ["Date", "Pallet Type", "Action", "Qty", "Remark / Lorry No.", "Recorded By"];
+      const rows = allRecords.map(r => [
+        r.date, r.palletType, r.action, r.qty,
+        `"${(r.remark || "").replace(/"/g, '""')}"`,
+        `"${(r.recordedBy || "").replace(/"/g, '""')}"`
+      ]);
+      const csv = "\uFEFF" + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `pallet-records-${new Date().toISOString().split("T")[0]}.csv`;
+      a.click();
+    };
+  </script>
+</body>
+</html>
